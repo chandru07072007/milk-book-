@@ -1,0 +1,8 @@
+{
+  "appId": "com.milkrecord.app",
+  "appName": "Daily Milk Record",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

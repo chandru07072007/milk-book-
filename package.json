@@ -1,0 +1,26 @@
+{
+  "name": "daily-milk-record-bill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Daily Milk Record & Bill — Mobile-first web app & PWA ready for Android APK conversion",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.js",
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:open": "npx cap open android",
+    "apk:debug": "cd android && gradlew.bat assembleDebug"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "onnxruntime-web": "^1.31.1",
+    "tesseract.js": "^6.0.1"
+  }
+}

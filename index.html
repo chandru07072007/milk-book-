@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1E3A5F" />
+    <meta
+      name="description"
+      content="Track daily morning and evening milk liters, calculate running bill totals instantly, scan notebook photos, and share bills via WhatsApp."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>Daily Milk Record &amp; Bill</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top App Bar -->
+      <header class="app-header">
+        <div class="header-inner">
+          <div class="brand-row">
+            <div class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2h8" />
+                <path d="M9 2v2.789a4 4 0 0 1-.672 2.219l-.656.984A4 4 0 0 0 7 10.212V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.789a4 4 0 0 0-.672-2.219l-.656-.984A4 4 0 0 1 15 4.788V2" />
+                <path d="M7 14h10" />
+              </svg>
+            </div>
+            <div class="brand-text">
+              <h1>Daily Milk Record &amp; Bill</h1>
+              <button
+                type="button"
+                id="btn-open-sheets"
+                class="sheet-pill"
+                aria-label="Switch or manage milk notebooks"
+              >
+                <span id="active-sheet-name">Current Notebook</span>
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button
+              type="button"
+              id="btn-load-sample"
+              class="btn-ghost-sm"
+              title="Load 15-day sample notebook (225.1 L)"
+            >
+              Sample
+            </button>
+            <button
+              type="button"
+              id="btn-open-menu"
+              class="btn-icon"
+              aria-label="Notebook options and help"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="1" />
+                <circle cx="12" cy="5" r="1" />
+                <circle cx="12" cy="19" r="1" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <!-- Rate/L & Quick Actions Card -->
+        <section class="control-card" aria-label="Rate and entry actions">
+          <div class="rate-block">
+            <label for="rate-input" class="rate-label">Rate per Liter (₹/L)</label>
+            <div class="rate-input-wrap">
+              <span class="currency-prefix" aria-hidden="true">₹</span>
+              <input
+                id="rate-input"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                value="30.00"
+                aria-describedby="rate-hint"
+              />
+            </div>
+            <p id="rate-hint" class="rate-hint">Changes recalculate all rows live</p>
+          </div>
+
+          <div class="quick-actions">
+            <button type="button" id="btn-scan-photo" class="btn btn-secondary">
+              <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+              <span>Scan Photo</span>
+            </button>
+            <button type="button" id="btn-add-entry" class="btn btn-primary">
+              <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              <span>Add Entry</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Ledger Table Card -->
+        <section class="ledger-card" aria-label="Daily milk ledger">
+          <div class="ledger-header-bar">
+            <h2>Milk Ledger</h2>
+            <span class="tap-tip">Tap any row to edit</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-day">Day</th>
+                  <th scope="col" class="col-num">Morn (L)</th>
+                  <th scope="col" class="col-num">Eve (L)</th>
+                  <th scope="col" class="col-num">Total (L)</th>
+                  <th scope="col" class="col-money">Amt (₹)</th>
+                  <th scope="col" class="col-money">Run Total</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+
+          <div id="ledger-empty" class="empty-state" hidden>
+            <p>No days in this notebook yet.</p>
+            <button type="button" id="btn-empty-add" class="btn btn-primary btn-sm">Add Day 1</button>
+          </div>
+        </section>
+
+        <!-- Grand Summary Card (inline for scrolling / print) -->
+        <section class="grand-summary-card" aria-label="Grand summary">
+          <div class="summary-metrics">
+            <div class="metric">
+              <span class="metric-label">Days Recorded</span>
+              <strong id="summary-days" class="metric-value">0</strong>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Grand Total Liters</span>
+              <strong id="summary-liters" class="metric-value">0.0 L</strong>
+            </div>
+            <div class="metric metric-highlight">
+              <span class="metric-label">Grand Total Bill</span>
+              <strong id="summary-amount" class="metric-value">₹0.00</strong>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Sticky Bottom Bill & WhatsApp Bar -->
+      <footer class="sticky-footer">
+        <div class="footer-inner">
+          <div class="footer-totals">
+            <span class="footer-liters" id="footer-liters">0.0 L</span>
+            <strong class="footer-amount" id="footer-amount">₹0.00</strong>
+          </div>
+          <button type="button" id="btn-share-whatsapp" class="btn btn-whatsapp">
+            <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+            </svg>
+            <span>Share Bill via WhatsApp</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Modal: Add / Edit Entry Form -->
+    <div id="modal-entry" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h3 id="entry-modal-title">Add Milk Entry</h3>
+          <button type="button" class="btn-close" data-close-modal="modal-entry" aria-label="Close form">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <form id="entry-form" class="modal-body" novalidate>
+          <input type="hidden" id="entry-row-id" />
+          <div class="form-row-2">
+            <div class="field">
+              <label for="entry-day">Day (1–31)</label>
+              <input id="entry-day" type="number" min="1" max="31" step="1" inputmode="numeric" required />
+            </div>
+            <div class="field">
+              <label for="entry-label">Date / Note <span class="opt">(optional)</span></label>
+              <input id="entry-label" type="text" maxlength="20" placeholder="e.g. 12 Dec" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="entry-morning">Morning (Liters)</label>
+              <input id="entry-morning" type="text" inputmode="decimal" placeholder="0.0" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="entry-evening">Evening (Liters)</label>
+              <input id="entry-evening" type="text" inputmode="decimal" placeholder="0.0" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="form-preview" aria-live="polite">
+            <div>
+              <span>Day Total:</span>
+              <strong id="entry-preview-liters">0.0 L</strong>
+            </div>
+            <div>
+              <span>Amount:</span>
+              <strong id="entry-preview-amount">₹0.00</strong>
+            </div>
+          </div>
+
+          <p id="entry-error" class="form-error" hidden></p>
+
+          <div class="modal-actions">
+            <button type="button" id="btn-delete-entry" class="btn btn-danger" hidden>Delete</button>
+            <div class="modal-actions-right">
+              <button type="button" class="btn btn-ghost" data-close-modal="modal-entry">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Photo Scan & Row Review -->
+    <div id="modal-scan" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="scan-modal-title">
+      <div class="modal-sheet modal-sheet-lg">
+        <div class="modal-header">
+          <h3 id="scan-modal-title">Scan Notebook Photo</h3>
+          <button type="button" class="btn-close" data-close-modal="modal-scan" aria-label="Close photo scan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Step 1: Pick or Capture Photo -->
+          <div id="scan-step-pick" class="scan-pick">
+            <p class="scan-instructions">
+              Choose how to read your notebook photo. The <strong>Small Offline Handwriting Model</strong> runs locally with no API key,
+              or use <strong>AI Handwriting Scan</strong> for highest cursive accuracy.
+            </p>
+
+            <div class="scan-engine-group" role="radiogroup" aria-label="Photo reader mode">
+              <label class="engine-option">
+                <input type="radio" name="scan-engine" value="small" checked />
+                <div>
+                  <strong>Small Offline Handwriting Model (~0.5 MB)</strong>
+                  <span>Offline digit &amp; dash-decimal reader (no API key needed)</span>
+                </div>
+              </label>
+              <label class="engine-option">
+                <input type="radio" name="scan-engine" value="ai" />
+                <div>
+                  <strong>AI Handwriting Scan (Cloud)</strong>
+                  <span>Best for messy cursive pages (free Gemini API key)</span>
+                </div>
+              </label>
+              <label class="engine-option">
+                <input type="radio" name="scan-engine" value="tesseract" />
+                <div>
+                  <strong>Offline Printed OCR</strong>
+                  <span>Best for printed or typed tables</span>
+                </div>
+              </label>
+              <label class="engine-option">
+                <input type="radio" name="scan-engine" value="manual" />
+                <div>
+                  <strong>Photo + Manual Entry</strong>
+                  <span>Pin photo above Days 1–15 to type directly</span>
+                </div>
+              </label>
+            </div>
+
+            <div id="gemini-key-box" class="gemini-key-box">
+              <div class="gemini-key-header">
+                <span id="gemini-key-status">Free Gemini API key required for AI handwriting scan</span>
+                <button type="button" id="btn-toggle-key-edit" class="btn-ghost-sm">Change</button>
+              </div>
+              <div id="gemini-key-form" class="gemini-key-form">
+                <input
+                  id="gemini-key-input"
+                  type="password"
+                  placeholder="Paste free Gemini API key (AIza...)"
+                  autocomplete="off"
+                />
+                <button type="button" id="btn-save-gemini-key" class="btn btn-primary btn-sm">Save Key</button>
+              </div>
+              <p class="gemini-key-help">
+                Saved only on your phone. Get a free key at
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>.
+              </p>
+            </div>
+
+            <div class="scan-pick-buttons">
+              <label class="btn btn-primary scan-file-btn">
+                <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+                <span>Open Camera</span>
+                <input id="input-camera-photo" type="file" accept="image/*" capture="environment" hidden />
+              </label>
+
+              <label class="btn btn-secondary scan-file-btn">
+                <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                </svg>
+                <span>Choose from Gallery</span>
+                <input id="input-gallery-photo" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+
+          <!-- Step 2: OCR Progress -->
+          <div id="scan-step-loading" class="scan-loading" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="scan-progress-text">Reading notebook rows...</p>
+            <div class="progress-track">
+              <div id="scan-progress-bar" class="progress-fill" style="width: 15%"></div>
+            </div>
+          </div>
+
+          <!-- Step 3: Review & Fix Extracted Rows -->
+          <div id="scan-step-review" class="scan-review" hidden>
+            <div id="scan-warning-banner" class="alert-banner" hidden></div>
+
+            <div class="photo-preview-box is-sticky-photo">
+              <div class="photo-preview-bar">
+                <span>Notebook Photo</span>
+                <div class="photo-preview-actions">
+                  <button type="button" id="btn-scan-rotate" class="btn-ghost-sm">Rotate 90°</button>
+                  <button type="button" id="btn-scan-contrast" class="btn-ghost-sm" aria-pressed="false">Strong Contrast</button>
+                  <button type="button" id="btn-toggle-zoom" class="btn-ghost-sm">Zoom</button>
+                </div>
+              </div>
+              <div id="scan-photo-wrap" class="scan-photo-wrap">
+                <img id="scan-photo-img" alt="Uploaded milk notebook page" />
+              </div>
+            </div>
+
+            <details id="scan-raw-details" class="raw-ocr-details">
+              <summary>View raw OCR text</summary>
+              <pre id="scan-raw-text" class="raw-ocr-pre"></pre>
+            </details>
+
+            <div class="review-header">
+              <h4>Review &amp; Fix Rows</h4>
+              <div class="photo-preview-actions">
+                <button type="button" id="btn-scan-fill-15" class="btn-ghost-sm">Fill 1–15</button>
+                <button type="button" id="btn-scan-add-row" class="btn-ghost-sm">+ Add Row</button>
+              </div>
+            </div>
+
+            <div class="review-table-wrap">
+              <table class="review-table">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Morning (L)</th>
+                    <th>Evening (L)</th>
+                    <th>Total</th>
+                    <th aria-label="Remove"></th>
+                  </tr>
+                </thead>
+                <tbody id="scan-review-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="scan-apply-mode">
+              <label class="radio-pill">
+                <input type="radio" name="scan-mode" value="merge" checked />
+                <span>Update matching days</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="scan-mode" value="replace" />
+                <span>Replace entire table</span>
+              </label>
+            </div>
+
+            <div class="modal-actions">
+              <button type="button" id="btn-scan-retake" class="btn btn-ghost">New Photo</button>
+              <button type="button" id="btn-apply-scan" class="btn btn-primary">Apply to Table</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: WhatsApp Bill Share -->
+    <div id="modal-whatsapp" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="wa-modal-title">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h3 id="wa-modal-title">Share Bill via WhatsApp</h3>
+          <button type="button" class="btn-close" data-close-modal="modal-whatsapp" aria-label="Close share dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <label class="checkbox-row">
+            <input type="checkbox" id="wa-include-rows" checked />
+            <span>Include day-by-day liters breakdown</span>
+          </label>
+          <textarea id="wa-preview-text" class="wa-textarea" rows="10" readonly aria-label="WhatsApp bill message preview"></textarea>
+          <div class="modal-actions">
+            <button type="button" id="btn-copy-bill" class="btn btn-secondary">Copy Text</button>
+            <a id="btn-open-wa-link" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+              Open WhatsApp
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Notebooks & Options -->
+    <div id="modal-sheets" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="sheets-modal-title">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h3 id="sheets-modal-title">Notebooks &amp; Options</h3>
+          <button type="button" class="btn-close" data-close-modal="modal-sheets" aria-label="Close notebooks">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="sheets-section">
+            <h4>Saved Notebooks</h4>
+            <div id="sheets-list" class="sheets-list"></div>
+          </div>
+
+          <div class="sheets-section">
+            <h4>Start New Notebook</h4>
+            <div class="new-sheet-controls">
+              <input id="new-sheet-name" type="text" placeholder="e.g. Jan 1–15" maxlength="40" />
+              <div class="new-sheet-buttons">
+                <button type="button" id="btn-new-15" class="btn btn-secondary btn-sm">15-Day Sheet</button>
+                <button type="button" id="btn-new-30" class="btn btn-secondary btn-sm">Full Month (30d)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheets-section sheets-utilities">
+            <h4>Utilities</h4>
+            <div class="utility-grid">
+              <button type="button" id="btn-clear-current" class="btn btn-ghost btn-sm">Zero Out Current Sheet</button>
+              <button type="button" id="btn-export-json" class="btn btn-ghost btn-sm">Backup JSON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
