@@ -8,7 +8,7 @@
       name="description"
       content="Track daily morning and evening milk liters, calculate running bill totals instantly, scan notebook photos, and share bills via WhatsApp."
     />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
@@ -252,59 +252,56 @@
           <!-- Step 1: Pick or Capture Photo -->
           <div id="scan-step-pick" class="scan-pick">
             <p class="scan-instructions">
-              Choose how to read your notebook photo. The <strong>Small Offline Handwriting Model</strong> runs locally with no API key,
-              or use <strong>AI Handwriting Scan</strong> for highest cursive accuracy.
+              For cursive ballpoint milk notebooks (like <code>9 - 2</code>, <code>10 - 0</code>),
+              <strong>AI Handwriting Scan</strong> reads numbers most accurately.
             </p>
 
             <div class="scan-engine-group" role="radiogroup" aria-label="Photo reader mode">
               <label class="engine-option">
-                <input type="radio" name="scan-engine" value="small" checked />
+                <input type="radio" name="scan-engine" value="ai" checked />
                 <div>
-                  <strong>Small Offline Handwriting Model (~0.5 MB)</strong>
-                  <span>Offline digit &amp; dash-decimal reader (no API key needed)</span>
-                </div>
-              </label>
-              <label class="engine-option">
-                <input type="radio" name="scan-engine" value="ai" />
-                <div>
-                  <strong>AI Handwriting Scan (Cloud)</strong>
-                  <span>Best for messy cursive pages (free Gemini API key)</span>
-                </div>
-              </label>
-              <label class="engine-option">
-                <input type="radio" name="scan-engine" value="tesseract" />
-                <div>
-                  <strong>Offline Printed OCR</strong>
-                  <span>Best for printed or typed tables</span>
+                  <strong>AI Handwriting Scan (Recommended)</strong>
+                  <span>Best accuracy for cursive handwritten pages (free Gemini key)</span>
                 </div>
               </label>
               <label class="engine-option">
                 <input type="radio" name="scan-engine" value="manual" />
                 <div>
-                  <strong>Photo + Manual Entry</strong>
-                  <span>Pin photo above Days 1–15 to type directly</span>
+                  <strong>Photo + Fast Manual Entry</strong>
+                  <span>Pin photo above Days 1–15 and type with auto-advance</span>
                 </div>
               </label>
             </div>
 
             <div id="gemini-key-box" class="gemini-key-box">
               <div class="gemini-key-header">
-                <span id="gemini-key-status">Free Gemini API key required for AI handwriting scan</span>
+                <span id="gemini-key-status">Paste free Gemini API key (AIza...) for AI handwriting scan</span>
                 <button type="button" id="btn-toggle-key-edit" class="btn-ghost-sm">Change</button>
               </div>
               <div id="gemini-key-form" class="gemini-key-form">
                 <input
                   id="gemini-key-input"
                   type="password"
-                  placeholder="Paste free Gemini API key (AIza...)"
+                  placeholder="Paste Gemini API key (AIza...)"
                   autocomplete="off"
                 />
-                <button type="button" id="btn-save-gemini-key" class="btn btn-primary btn-sm">Save Key</button>
+                <button type="button" id="btn-test-gemini-key" class="btn btn-ghost btn-sm">Test</button>
+                <button type="button" id="btn-save-gemini-key" class="btn btn-primary btn-sm">Save</button>
               </div>
+              <p id="gemini-test-status" class="gemini-test-status" hidden></p>
               <p class="gemini-key-help">
-                Saved only on your phone. Get a free key at
+                Saved only in this browser. Get a free key at
                 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>.
               </p>
+            </div>
+
+            <div class="crop-select-row">
+              <span class="crop-label">Page Area:</span>
+              <div class="crop-pills" role="group" aria-label="Page crop preset">
+                <button type="button" class="btn-ghost-sm is-active" data-crop-mode="full">Full Photo</button>
+                <button type="button" class="btn-ghost-sm" data-crop-mode="left">Left Page (1–15)</button>
+                <button type="button" class="btn-ghost-sm" data-crop-mode="right">Right Page (16–30)</button>
+              </div>
             </div>
 
             <div class="scan-pick-buttons">
@@ -346,8 +343,10 @@
               <div class="photo-preview-bar">
                 <span>Notebook Photo</span>
                 <div class="photo-preview-actions">
+                  <button type="button" class="btn-ghost-sm is-active" data-review-crop="full">Full</button>
+                  <button type="button" class="btn-ghost-sm" data-review-crop="left">Left (1–15)</button>
+                  <button type="button" class="btn-ghost-sm" data-review-crop="right">Right (16–30)</button>
                   <button type="button" id="btn-scan-rotate" class="btn-ghost-sm">Rotate 90°</button>
-                  <button type="button" id="btn-scan-contrast" class="btn-ghost-sm" aria-pressed="false">Strong Contrast</button>
                   <button type="button" id="btn-toggle-zoom" class="btn-ghost-sm">Zoom</button>
                 </div>
               </div>
@@ -355,11 +354,6 @@
                 <img id="scan-photo-img" alt="Uploaded milk notebook page" />
               </div>
             </div>
-
-            <details id="scan-raw-details" class="raw-ocr-details">
-              <summary>View raw OCR text</summary>
-              <pre id="scan-raw-text" class="raw-ocr-pre"></pre>
-            </details>
 
             <div class="review-header">
               <h4>Review &amp; Fix Rows</h4>

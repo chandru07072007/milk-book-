@@ -816,6 +816,41 @@ a.btn {
   font-weight: 600;
 }
 
+.gemini-test-status {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.gemini-test-status.is-ok {
+  color: var(--color-whatsapp);
+}
+
+.gemini-test-status.is-err {
+  color: var(--color-danger);
+}
+
+.crop-select-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.crop-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-fg);
+}
+
+.crop-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .is-sticky-photo {
   position: sticky;
   top: -16px;
@@ -907,32 +942,6 @@ a.btn {
   background: var(--color-primary);
   color: #ffffff;
   border-color: var(--color-primary);
-}
-
-.raw-ocr-details {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  font-size: 0.8rem;
-  color: var(--color-muted-fg);
-}
-
-.raw-ocr-details summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.raw-ocr-pre {
-  margin: 8px 0 2px;
-  padding: 8px;
-  background: var(--color-muted);
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.76rem;
-  color: var(--color-fg);
-  white-space: pre-wrap;
-  max-height: 130px;
-  overflow-y: auto;
 }
 
 .scan-photo-wrap {

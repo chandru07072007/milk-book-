@@ -1,33 +1,26 @@
 # Daily Milk Record & Bill
 
-A mobile-first web app & Progressive Web App (PWA) for tracking a 15-day or full-month milk notebook, built according to [daily-milk-record-app-flow-web-to-apk-guide.md](./daily-milk-record-app-flow-web-to-apk-guide.md).
+A lightweight single-user web app for tracking daily morning and evening milk deliveries, live `Rate/L` bill calculations, handwritten photo scanning, and WhatsApp bill sharing.
 
 ## Features
 
 - **Live `Rate/L` Calculation:** Editing the rate per liter (default `₹30.00`) immediately updates every row's Amount, Running Total, and Grand Total.
 - **Ledger Table:** Tracks `Day`, `Morning (L)`, `Evening (L)`, `Total (L)`, `Amount (₹)`, and cumulative `Running Total (₹)`. Tap any row to edit or delete.
-- **Photo Scan & Review:** Capture from camera or pick from gallery, run on-device OCR row extraction, visually compare against a zoomable photo preview, tap-edit any digits, and merge or replace into the ledger.
+- **Photo Scan & Review:**
+  - **AI Handwriting Scan (Gemini Vision):** Reads cursive milk notebooks (including dash-decimals like `9 - 2`) with **Full / Left Page (1–15) / Right Page (16–30)** cropping and **Rotate 90°**.
+  - **Photo + Fast Manual Entry:** Pins the notebook photo above an editable Days `1–15` grid with `Enter`-key auto-advance.
 - **WhatsApp Bill Share:** Formats a clean summary with daily breakdown and grand totals, ready for WhatsApp (`wa.me`) or clipboard copy.
-- **Offline Storage & Multiple Notebooks:** Persists all notebooks and rates in `localStorage`, supports 15-day and 30-day sheets, and includes a Web App Manifest + Service Worker.
+- **Local Storage & Multiple Notebooks:** Persists all notebooks and rates in `localStorage`, supports 15-day and 30-day sheets, and includes JSON backup export.
 
 ## Commands
 
 ```bash
 npm install
-npm run dev      # Start local dev server
+npm run dev      # Start local web server
 npm test         # Run unit tests
-npm run build    # Build production static bundle into dist/
+npm run build    # Build static web bundle into dist/
 ```
 
-## Phase 2: Android APK Conversion
+## Optional `.env.local` for Single-User Local Setup
 
-The Capacitor Android project is already initialized under `android/` and synced with `dist/`:
-
-- **Option A (Android Studio — Local APK):**
-  ```bash
-  npm run cap:sync   # Rebuilds dist/ and syncs into android/
-  npm run cap:open   # Opens android/ in Android Studio
-  ```
-  Then in Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)** (or run `npm run apk:debug` once the Android SDK / `ANDROID_HOME` is installed).
-- **Option B (GitHub Actions Cloud APK):** Push to GitHub and run the **Build Android APK** workflow (`.github/workflows/build-apk.yml`) to download `app-debug.apk` without installing Android Studio locally.
-- **Option C (PWABuilder):** Deploy `dist/` to an HTTPS host (Vercel, Netlify, GitHub Pages) and pass the live URL into PWABuilder to generate an Android APK.
+Copy `.env.example` to `.env.local` and set `VITE_GEMINI_API_KEY=AIza...` if running locally without entering your key in the browser UI.

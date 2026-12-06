@@ -12,9 +12,13 @@ import {
   upsertRow
 } from './ledger.js';
 import { loadState, saveState } from './storage.js';
-import { scanNotebookPhoto } from './ocr.js';
-import { scanWithSmallModel } from './smallOcr.js';
-import { loadGeminiApiKey, saveGeminiApiKey, scanWithGeminiVision } from './aiOcr.js';
+import {
+  hasSavedStorageKey,
+  loadGeminiApiKey,
+  saveGeminiApiKey,
+  scanWithGeminiVision,
+  verifyGeminiApiKey
+} from './aiOcr.js';
 import { buildWhatsAppUrl, formatWhatsAppBill } from './whatsapp.js';
 
 let state = loadState();
@@ -22,7 +26,7 @@ let scanDraftRows = [];
 let scanPreviewUrl = null;
 let scanCurrentFile = null;
 let scanRotationDeg = 0;
-let scanStrongContrast = false;
+let scanCropMode = 'full';
 
 // DOM references
 const elActiveSheetName = document.getElementById('active-sheet-name');
@@ -61,14 +65,13 @@ const scanWarningBanner = document.getElementById('scan-warning-banner');
 const scanPhotoWrap = document.getElementById('scan-photo-wrap');
 const scanPhotoImg = document.getElementById('scan-photo-img');
 const scanReviewTbody = document.getElementById('scan-review-tbody');
-const scanRawText = document.getElementById('scan-raw-text');
-const scanRawDetails = document.getElementById('scan-raw-details');
 const geminiKeyBox = document.getElementById('gemini-key-box');
 const geminiKeyStatus = document.getElementById('gemini-key-status');
 const geminiKeyForm = document.getElementById('gemini-key-form');
 const geminiKeyInput = document.getElementById('gemini-key-input');
+const geminiTestStatus = document.getElementById('gemini-test-status');
 const btnToggleKeyEdit = document.getElementById('btn-toggle-key-edit');
-const btnScanContrast = document.getElementById('btn-scan-contrast');
+const btnTestGeminiKey = document.getElementById('btn-test-gemini-key');
 const btnToggleZoom = document.getElementById('btn-toggle-zoom');
 const inputCameraPhoto = document.getElementById('input-camera-photo');
 const inputGalleryPhoto = document.getElementById('input-gallery-photo');
@@ -389,8 +392,32 @@ function renderScanReviewRows() {
       tdTotal.textContent = formatLiters(roundLiters(row.morning + row.evening));
     };
 
+    inMorn.dataset.reviewCol = 'morn';
+    inMorn.dataset.reviewIdx = String(index);
+    inEve.dataset.reviewCol = 'eve';
+    inEve.dataset.reviewIdx = String(index);
+
+    const handleEnterAdvance = (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (e.target === inMorn) {
+        inEve.focus();
+        inEve.select();
+      } else {
+        const nextMorn = scanReviewTbody.querySelector(
+          `input[data-review-col="morn"][data-review-idx="${index + 1}"]`
+        );
+        if (nextMorn) {
+          nextMorn.focus();
+          nextMorn.select();
+        }
+      }
+    };
+
     inMorn.addEventListener('input', updateRowTotals);
     inEve.addEventListener('input', updateRowTotals);
+    inMorn.addEventListener('keydown', handleEnterAdvance);
+    inEve.addEventListener('keydown', handleEnterAdvance);
 
     tdMorn.appendChild(inMorn);
     tdEve.appendChild(inEve);
@@ -415,19 +442,32 @@ function renderScanReviewRows() {
 }
 
 function getSelectedScanEngine() {
-  return document.querySelector('input[name="scan-engine"]:checked')?.value || 'small';
+  return document.querySelector('input[name="scan-engine"]:checked')?.value || 'ai';
+}
+
+function syncCropButtons() {
+  document.querySelectorAll('[data-crop-mode]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.cropMode === scanCropMode);
+  });
+  document.querySelectorAll('[data-review-crop]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.reviewCrop === scanCropMode);
+  });
 }
 
 function syncScanEngineUi() {
   const engine = getSelectedScanEngine();
   const hasKey = Boolean(loadGeminiApiKey());
+  const inStorage = hasSavedStorageKey();
   geminiKeyBox.hidden = engine !== 'ai';
+  geminiTestStatus.hidden = true;
   if (hasKey) {
-    geminiKeyStatus.textContent = 'Gemini API key saved on this device ✓';
+    geminiKeyStatus.textContent = inStorage
+      ? 'Gemini API key saved in browser ✓'
+      : 'Gemini API key loaded from .env.local ✓';
     geminiKeyForm.hidden = true;
     btnToggleKeyEdit.hidden = false;
   } else {
-    geminiKeyStatus.textContent = 'Paste free Gemini API key for AI handwriting scan';
+    geminiKeyStatus.textContent = 'Paste free Gemini API key (AIza...) for AI handwriting scan';
     geminiKeyForm.hidden = false;
     btnToggleKeyEdit.hidden = true;
   }
@@ -437,12 +477,40 @@ document.querySelectorAll('input[name="scan-engine"]').forEach((radio) => {
   radio.addEventListener('change', syncScanEngineUi);
 });
 
+document.querySelectorAll('[data-crop-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    scanCropMode = btn.dataset.cropMode || 'full';
+    syncCropButtons();
+  });
+});
+
+document.querySelectorAll('[data-review-crop]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    scanCropMode = btn.dataset.reviewCrop || 'full';
+    syncCropButtons();
+    await runScanOnCurrentFile();
+  });
+});
+
 btnToggleKeyEdit.addEventListener('click', () => {
   geminiKeyForm.hidden = !geminiKeyForm.hidden;
+  geminiTestStatus.hidden = true;
   if (!geminiKeyForm.hidden) {
     geminiKeyInput.value = loadGeminiApiKey();
     geminiKeyInput.focus();
   }
+});
+
+btnTestGeminiKey.addEventListener('click', async () => {
+  const candidate = geminiKeyInput.value.trim() || loadGeminiApiKey();
+  btnTestGeminiKey.disabled = true;
+  geminiTestStatus.hidden = false;
+  geminiTestStatus.className = 'gemini-test-status';
+  geminiTestStatus.textContent = 'Checking key...';
+  const result = await verifyGeminiApiKey(candidate);
+  btnTestGeminiKey.disabled = false;
+  geminiTestStatus.textContent = result.message;
+  geminiTestStatus.className = `gemini-test-status ${result.ok ? 'is-ok' : 'is-err'}`;
 });
 
 document.getElementById('btn-save-gemini-key').addEventListener('click', () => {
@@ -467,7 +535,7 @@ async function runScanOnCurrentFile() {
   if (engine === 'ai' && !apiKey) {
     engine = 'manual';
     missingKeyWarning =
-      'No Gemini API key saved yet — opened your photo above Days 1–15 for quick entry, or tap "New Photo" to paste a free Gemini key.';
+      'No Gemini API key saved yet — opened your photo above Days 1–15 for quick entry, or tap "New Photo" to paste a free AIza... key.';
   }
 
   let result;
@@ -478,7 +546,7 @@ async function runScanOnCurrentFile() {
       rows: [],
       warning:
         missingKeyWarning ||
-        'Photo pinned above. Enter Morning & Evening values below and tap Apply to Table.'
+        'Photo pinned above. Enter Morning & Evening values below (press Enter to jump to next field).'
     };
   } else {
     setScanStep('loading');
@@ -490,30 +558,20 @@ async function runScanOnCurrentFile() {
       scanProgressBar.style.width = `${Math.round(progress * 100)}%`;
     };
 
-    if (engine === 'small') {
-      result = await scanWithSmallModel(scanCurrentFile, onProgress, {
-        rotationDeg: scanRotationDeg,
-        strongContrast: scanStrongContrast
-      });
-    } else if (engine === 'ai') {
-      result = await scanWithGeminiVision(scanCurrentFile, apiKey, onProgress, {
-        rotationDeg: scanRotationDeg
-      });
-    } else {
-      result = await scanNotebookPhoto(scanCurrentFile, onProgress, {
-        rotationDeg: scanRotationDeg,
-        strongContrast: scanStrongContrast
-      });
-    }
+    result = await scanWithGeminiVision(scanCurrentFile, apiKey, onProgress, {
+      rotationDeg: scanRotationDeg,
+      cropMode: scanCropMode
+    });
   }
 
   scanPreviewUrl = result.previewUrl;
   scanPhotoImg.src = result.previewUrl;
   scanPhotoWrap.classList.remove('is-zoomed');
   btnToggleZoom.textContent = 'Zoom';
-  btnScanContrast.hidden = engine !== 'tesseract' && engine !== 'small';
-  scanRawDetails.hidden = engine === 'manual';
-  scanRawText.textContent = result.rawText?.trim() || '(No text recognized)';
+  document.querySelectorAll('[data-review-crop]').forEach((b) => {
+    b.hidden = engine !== 'ai';
+  });
+  syncCropButtons();
 
   if (result.warning) {
     scanWarningBanner.textContent = result.warning;
@@ -540,9 +598,6 @@ async function handlePhotoSelected(file) {
   if (!file) return;
   scanCurrentFile = file;
   scanRotationDeg = 0;
-  scanStrongContrast = false;
-  btnScanContrast.classList.remove('is-active');
-  btnScanContrast.setAttribute('aria-pressed', 'false');
   await runScanOnCurrentFile();
 }
 
@@ -562,13 +617,6 @@ document.getElementById('btn-scan-photo').addEventListener('click', () => {
 
 document.getElementById('btn-scan-rotate').addEventListener('click', async () => {
   scanRotationDeg = (scanRotationDeg + 90) % 360;
-  await runScanOnCurrentFile();
-});
-
-btnScanContrast.addEventListener('click', async () => {
-  scanStrongContrast = !scanStrongContrast;
-  btnScanContrast.classList.toggle('is-active', scanStrongContrast);
-  btnScanContrast.setAttribute('aria-pressed', String(scanStrongContrast));
   await runScanOnCurrentFile();
 });
 
@@ -774,12 +822,21 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
   showToast('Backup JSON downloaded');
 });
 
-// Register Service Worker for offline PWA support
+// Register Service Worker only in production; unregister any stale dev worker so Vite HMR stays fresh
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Ignore registration failure in restricted environments
-    });
+    if (import.meta.env.PROD) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // Ignore registration failure in restricted environments
+      });
+    } else {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((r) => r.unregister());
+      });
+      if (typeof caches !== 'undefined') {
+        caches.keys().then((keys) => keys.forEach((k) => caches.delete(k)));
+      }
+    }
   });
 }
 

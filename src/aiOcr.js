@@ -2,12 +2,35 @@ import { roundLiters } from './ledger.js';
 
 export const GEMINI_KEY_STORAGE = 'milk_app_gemini_api_key';
 
-export function loadGeminiApiKey(storage = globalThis?.localStorage) {
-  if (!storage) return '';
+function getEnvGeminiKey() {
   try {
-    return (storage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+    return String(import.meta?.env?.VITE_GEMINI_API_KEY || '').trim();
   } catch {
     return '';
+  }
+}
+
+export function loadGeminiApiKey(
+  storage = globalThis?.localStorage,
+  envKey = getEnvGeminiKey()
+) {
+  let stored = '';
+  if (storage) {
+    try {
+      stored = (storage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+    } catch {
+      stored = '';
+    }
+  }
+  return stored || String(envKey || '').trim();
+}
+
+export function hasSavedStorageKey(storage = globalThis?.localStorage) {
+  if (!storage) return false;
+  try {
+    return Boolean((storage.getItem(GEMINI_KEY_STORAGE) || '').trim());
+  } catch {
+    return false;
   }
 }
 
@@ -27,6 +50,25 @@ export function saveGeminiApiKey(apiKey, storage = globalThis?.localStorage) {
 }
 
 /**
+ * Sanity-check extracted rows for range anomalies or sequence gaps so uncertain rows
+ * get highlighted in amber for quick single-user review.
+ * @param {Array<{day: number, morning: number, evening: number, needsReview?: boolean}>} rows
+ */
+export function validateExtractedRows(rows) {
+  const sorted = [...(rows || [])].sort((a, b) => a.day - b.day);
+  return sorted.map((row, idx) => {
+    const prevDay = idx > 0 ? sorted[idx - 1].day : null;
+    const sequenceJump = prevDay !== null && row.day - prevDay > 2;
+    const extremeLiters = row.morning > 40 || row.evening > 40;
+    const bothZero = row.morning === 0 && row.evening === 0;
+    return {
+      ...row,
+      needsReview: Boolean(row.needsReview || sequenceJump || extremeLiters || bothZero)
+    };
+  });
+}
+
+/**
  * Parse and validate JSON output returned by Gemini Vision for a milk notebook.
  * @param {string} rawText
  * @returns {Array<{day: number, morning: number, evening: number, needsReview: boolean}>}
@@ -34,7 +76,6 @@ export function saveGeminiApiKey(apiKey, storage = globalThis?.localStorage) {
 export function parseGeminiRowsJson(rawText) {
   if (!rawText || typeof rawText !== 'string') return [];
 
-  // Strip optional markdown code fences
   const cleaned = rawText
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
@@ -60,14 +101,43 @@ export function parseGeminiRowsJson(rawText) {
     });
   }
 
-  return Array.from(byDay.values()).sort((a, b) => a.day - b.day);
+  return validateExtractedRows(Array.from(byDay.values()));
 }
 
 /**
- * Prepare a color JPEG (respecting orientation & user rotation) for Vision AI.
- * Color preserves blue/black ink vs faint ruled lines much better than binarization.
+ * Verify a Google AI Studio Gemini API key before scanning.
+ * @param {string} apiKey
+ * @returns {Promise<{ok: boolean, message: string}>}
  */
-async function prepareColorImageForVision(file, rotationDeg = 0) {
+export async function verifyGeminiApiKey(apiKey) {
+  const cleanKey = String(apiKey || '').trim();
+  if (!cleanKey) {
+    return { ok: false, message: 'Please paste a Gemini API key first.' };
+  }
+  if (!cleanKey.startsWith('AIza')) {
+    return {
+      ok: false,
+      message: 'Google AI Studio keys normally start with "AIza...". Please check your key at aistudio.google.com/apikey.'
+    };
+  }
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(cleanKey)}`;
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, message: data?.error?.message || `Key check failed (HTTP ${res.status}).` };
+    }
+    return { ok: true, message: 'Gemini API key verified and ready.' };
+  } catch (err) {
+    return { ok: false, message: `Network error checking key: ${err?.message || 'offline'}.` };
+  }
+}
+
+/**
+ * Prepare a color JPEG (respecting orientation, rotation, and Left/Right page crop) for Vision AI.
+ */
+async function prepareColorImageForVision(file, rotationDeg = 0, cropMode = 'full') {
   const previewUrl = URL.createObjectURL(file);
   const rot = ((rotationDeg % 360) + 360) % 360;
 
@@ -101,29 +171,48 @@ async function prepareColorImageForVision(file, rotationDeg = 0) {
   }
 
   const swap = rot === 90 || rot === 270;
-  const targetW = swap ? origH : origW;
-  const targetH = swap ? origW : origH;
-  const scale = Math.min(1, 1600 / Math.max(targetW, targetH));
-  const width = Math.max(1, Math.round(targetW * scale));
-  const height = Math.max(1, Math.round(targetH * scale));
+  const rotW = swap ? origH : origW;
+  const rotH = swap ? origW : origH;
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate((rot * Math.PI) / 180);
-  const drawW = swap ? height : width;
-  const drawH = swap ? width : height;
-  ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+  // Step 1: Render rotated full image onto an intermediate canvas
+  const rotCanvas = document.createElement('canvas');
+  rotCanvas.width = rotW;
+  rotCanvas.height = rotH;
+  const rotCtx = rotCanvas.getContext('2d');
+  rotCtx.translate(rotW / 2, rotH / 2);
+  rotCtx.rotate((rot * Math.PI) / 180);
+  const drawW = swap ? rotH : rotW;
+  const drawH = swap ? rotW : rotH;
+  rotCtx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
   closeSource();
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  // Step 2: Apply Left / Right / Full page horizontal crop
+  let sx = 0;
+  let sw = rotW;
+  if (cropMode === 'left') {
+    sx = 0;
+    sw = Math.max(1, Math.round(rotW * 0.72));
+  } else if (cropMode === 'right') {
+    sx = Math.round(rotW * 0.30);
+    sw = Math.max(1, rotW - sx);
+  }
+
+  const scale = Math.min(1, 1800 / Math.max(sw, rotH));
+  const outW = Math.max(1, Math.round(sw * scale));
+  const outH = Math.max(1, Math.round(rotH * scale));
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const outCtx = outCanvas.getContext('2d');
+  outCtx.drawImage(rotCanvas, sx, 0, sw, rotH, 0, 0, outW, outH);
+
+  const dataUrl = outCanvas.toDataURL('image/jpeg', 0.9);
   const base64 = dataUrl.split(',')[1];
 
   let finalPreviewUrl = previewUrl;
-  if (rot !== 0) {
-    const blob = await new Promise((r) => canvas.toBlob((b) => r(b), 'image/jpeg', 0.9));
+  if (rot !== 0 || cropMode !== 'full') {
+    const blob = await new Promise((r) => outCanvas.toBlob((b) => r(b), 'image/jpeg', 0.9));
     if (blob) {
       URL.revokeObjectURL(previewUrl);
       finalPreviewUrl = URL.createObjectURL(blob);
@@ -134,17 +223,37 @@ async function prepareColorImageForVision(file, rotationDeg = 0) {
 }
 
 const VISION_PROMPT = `You are reading a handwritten or printed daily milk delivery notebook photo.
-Extract the main visible page's table rows with columns:
+Extract EVERY visible day row from the main page with:
 - day (integer 1 to 31)
 - morning (milk in liters, decimal number)
 - evening (milk in liters, decimal number)
-- uncertain (boolean: true if a digit is overwritten, smudged, or hard to read)
+- uncertain (boolean: true ONLY if a digit is overwritten, smudged, or ambiguous)
 
 Important notebook rules:
 1. Handwritten dashes, hyphens, or middots between digits like "9 - 2", "10 - 0", "5 · 2", or "6-0" mean decimal points: 9.2, 10.0, 5.2, 6.0.
-2. Ignore partially visible or cut-off rows from an adjacent facing page (e.g. if days 16-30 are cut off on the far right edge, only extract the complete page's rows).
+2. Ignore partially visible or cut-off rows from an adjacent facing page if their numbers are cut off.
 3. If a shift is blank or marked "-", set it to 0.
-4. Return ONLY valid JSON with shape: {"rows":[{"day":1,"morning":9.2,"evening":5.2,"uncertain":false}]}.`;
+4. Keep rows strictly in day order.`;
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    rows: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          day: { type: 'INTEGER' },
+          morning: { type: 'NUMBER' },
+          evening: { type: 'NUMBER' },
+          uncertain: { type: 'BOOLEAN' }
+        },
+        required: ['day', 'morning', 'evening', 'uncertain']
+      }
+    }
+  },
+  required: ['rows']
+};
 
 /**
  * Scan a handwritten or printed milk notebook photo using Google Gemini Vision API.
@@ -158,7 +267,8 @@ export async function scanWithGeminiVision(file, apiKey, onProgress, options = {
   onProgress?.({ message: 'Preparing photo for AI handwriting reader...', progress: 0.2 });
   const { base64, mimeType, previewUrl } = await prepareColorImageForVision(
     file,
-    options.rotationDeg || 0
+    options.rotationDeg || 0,
+    options.cropMode || 'full'
   );
 
   const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
@@ -188,7 +298,8 @@ export async function scanWithGeminiVision(file, apiKey, onProgress, options = {
           ],
           generationConfig: {
             temperature: 0.1,
-            responseMimeType: 'application/json'
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA
           }
         })
       });
@@ -197,7 +308,6 @@ export async function scanWithGeminiVision(file, apiKey, onProgress, options = {
       if (!response.ok) {
         const msg = payload?.error?.message || `HTTP ${response.status}`;
         lastError = new Error(msg);
-        // Only fall back to next model if model-not-found or unsupported
         if (response.status === 404 && i < models.length - 1) {
           continue;
         }
@@ -215,7 +325,7 @@ export async function scanWithGeminiVision(file, apiKey, onProgress, options = {
         rows,
         warning:
           rows.length === 0
-            ? 'AI did not detect complete rows. Try rotating the photo or edit rows manually below.'
+            ? 'AI did not detect complete rows. Try Left Page / Right Page crop or Rotate 90°.'
             : null
       };
     } catch (err) {
@@ -225,7 +335,7 @@ export async function scanWithGeminiVision(file, apiKey, onProgress, options = {
           previewUrl,
           rawText: '',
           rows: [],
-          warning: `AI scan error: ${err?.message || 'Request failed'}. Check your API key/internet or use Manual from Photo below.`
+          warning: `AI scan error: ${err?.message || 'Request failed'}. Check your API key/internet or use Photo + Manual Entry below.`
         };
       }
     }
